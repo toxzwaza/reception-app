@@ -45,7 +45,7 @@ class ReceptionTerminalAdminTest extends LanRelayTestCase
                 ->component('Admin/ReceptionTerminals/Index')
                 ->has('terminals', 1)
                 ->where('terminals.0.camera_src', 'nvr3')
-                ->where('defaultCamera', 'nvr1')
+                ->where('defaultCamera', 'nvr3')
                 ->has('cameras', count(config('lan_relay.cameras')))
                 ->has('events', 0));
     }
@@ -151,7 +151,7 @@ class ReceptionTerminalAdminTest extends LanRelayTestCase
         $this->assertSame('appointment', $event->type);
         $this->assertSame(1, $event->terminal);
         $this->assertSame('nvr3', $event->camera);
-        $this->assertSame('【テスト】ご来客（アポイントあり）テスト商事株式会社 様 → 担当：受付テスト', $event->message);
+        $this->assertSame('【テスト】ご来客（アポイントあり）予定：新製品のお打合せ／担当：受付テスト／場所：第1会議室', $event->message);
         $this->assertFalse($event->suppressed);
     }
 
@@ -160,14 +160,15 @@ class ReceptionTerminalAdminTest extends LanRelayTestCase
         $this->post(route('admin.reception-terminals.test-event'), [
             'type' => 'walk_in',
             'company_name' => '株式会社サンプル',
-            'staff_name' => '',
+            'visitor_name' => '',
+            'number_of_people' => 4,
         ], $this->adminHeaders())->assertRedirect(route('admin.reception-terminals.index'));
 
         $event = LanRelayEvent::sole();
         $this->assertNull($event->terminal);
-        $this->assertSame('nvr1', $event->camera);
+        $this->assertSame('nvr3', $event->camera);
         $this->assertSame('株式会社サンプル', $event->company_name);
-        $this->assertSame('【テスト】ご来客（アポイントなし）株式会社サンプル 様 → 部署：総務部', $event->message);
+        $this->assertSame('【テスト】ご来客（アポイントなし）会社：株式会社サンプル／名前：テスト 太郎／人数：4名', $event->message);
     }
 
     public function test_interview_test_events_skip_cooldown_and_rate_limit(): void
@@ -181,7 +182,7 @@ class ReceptionTerminalAdminTest extends LanRelayTestCase
 
         $this->assertSame(4, LanRelayEvent::where('suppressed', false)->count());
         $event = LanRelayEvent::first();
-        $this->assertSame('【テスト】面接の方がご来社', $event->message);
+        $this->assertSame('【テスト】面接の方がご来社されました', $event->message);
         $this->assertNull($event->company_name);
     }
 
@@ -202,7 +203,8 @@ class ReceptionTerminalAdminTest extends LanRelayTestCase
         $this->post(route('admin.reception-terminals.test-event'), [
             'type' => 'unknown',
             'terminal' => 100,
-        ], $this->adminHeaders())->assertSessionHasErrors(['type', 'terminal']);
+            'number_of_people' => 0,
+        ], $this->adminHeaders())->assertSessionHasErrors(['type', 'terminal', 'number_of_people']);
 
         $this->assertSame(0, LanRelayEvent::count());
     }

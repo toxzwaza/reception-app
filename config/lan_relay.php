@@ -12,8 +12,8 @@ return [
     // 中継役用API（/api/lan-relay/*）の Bearer トークン。未設定なら API は常に 401
     'token' => env('LAN_RELAY_TOKEN'),
 
-    // 端末が未設定・未登録のときに全画面にするカメラ（管理画面の「既定カメラ」で上書き可）
-    'default_camera' => 'nvr1',
+    // 端末が未設定・未登録のときに全画面にするカメラ（新社屋 来客玄関。管理画面の「既定カメラ」で上書き可）
+    'default_camera' => 'nvr3',
 
     // チャイム音量（0〜100。管理画面の「チャイム音量」で上書き可。中継役は events の応答で受け取る）
     'chime_volume' => 60,

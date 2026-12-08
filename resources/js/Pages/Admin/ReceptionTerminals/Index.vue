@@ -163,24 +163,16 @@
                 </button>
               </div>
             </div>
-            <div v-if="testForm.type !== 'interview'" class="grid gap-4 sm:grid-cols-2">
-              <label class="block text-sm">
-                <span class="font-medium text-slate-700">会社名</span>
+            <div v-if="testFields.length" class="grid gap-4 sm:grid-cols-3">
+              <label v-for="field in testFields" :key="field.key" class="block text-sm">
+                <span class="font-medium text-slate-700">{{ field.label }}</span>
                 <input
-                  v-model="testForm.company_name"
-                  type="text"
-                  maxlength="100"
-                  :placeholder="testDefaults[testForm.type]?.company_name || ''"
-                  class="mt-1 w-full rounded-lg border-slate-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                />
-              </label>
-              <label class="block text-sm">
-                <span class="font-medium text-slate-700">{{ testForm.type === 'walk_in' ? '部署' : '担当者' }}</span>
-                <input
-                  v-model="testForm.staff_name"
-                  type="text"
-                  maxlength="100"
-                  :placeholder="testDefaults[testForm.type]?.staff_name || ''"
+                  v-model="testForm[field.key]"
+                  :type="field.key === 'number_of_people' ? 'number' : 'text'"
+                  :min="field.key === 'number_of_people' ? 1 : undefined"
+                  :max="field.key === 'number_of_people' ? 99 : undefined"
+                  :maxlength="field.key === 'number_of_people' ? undefined : 100"
+                  :placeholder="String(testDefaults[testForm.type]?.[field.key] ?? '')"
                   class="mt-1 w-full rounded-lg border-slate-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
                 />
               </label>
@@ -198,7 +190,7 @@
               </button>
               <button
                 type="button"
-                @click="testForm.reset('company_name', 'staff_name')"
+                @click="testForm.reset(...TEST_INPUTS)"
                 class="text-sm text-slate-500 hover:text-slate-700"
               >
                 既定値に戻す
@@ -268,7 +260,7 @@ import Badge from '@/Components/UI/Badge.vue';
 const props = defineProps({
   terminals: { type: Array, default: () => [] },
   cameras: { type: Array, default: () => [] },
-  defaultCamera: { type: String, default: 'nvr1' },
+  defaultCamera: { type: String, default: 'nvr3' },
   chimeVolume: { type: Number, default: 60 },
   events: { type: Array, default: () => [] },
   testDefaults: { type: Object, default: () => ({}) },
@@ -315,27 +307,80 @@ const saveChimeVolume = () => {
   });
 };
 
+// テスト送信の入力欄（種別ごと。空欄はサーバー側の既定値 testDefaults を使う）
+const TEST_FIELDS = {
+  appointment: [
+    { key: 'title', label: '予定名' },
+    { key: 'staff_name', label: '担当者' },
+    { key: 'place', label: '場所' },
+  ],
+  walk_in: [
+    { key: 'company_name', label: '会社名' },
+    { key: 'visitor_name', label: '来訪者名' },
+    { key: 'number_of_people', label: '人数' },
+  ],
+  interview: [],
+};
+const TEST_INPUTS = ['title', 'staff_name', 'place', 'company_name', 'visitor_name', 'number_of_people'];
+
 const testForm = useForm({
   type: 'appointment',
   terminal: props.terminals[0]?.number ?? null,
-  company_name: '',
-  staff_name: '',
+  ...Object.fromEntries(TEST_INPUTS.map((key) => [key, ''])),
 });
 
-// 表示文字の見本（サーバー側 LanRelayEventRecorder::buildMessage と同じ書式）
+const testFields = computed(() => TEST_FIELDS[testForm.type] || []);
+
+// 表示文字の見本（サーバー側 LanRelayEventRecorder::buildMessage と同じ書式・同じ縮め方）
+const MESSAGE_MAX = 60;
+const MIN_FIELD_LENGTH = 6;
+const chars = (text) => Array.from(text);
 const testPreview = computed(() => {
   const defaults = props.testDefaults[testForm.type] || {};
-  const company = (testForm.company_name || '').trim() || defaults.company_name || '';
-  const staff = (testForm.staff_name || '').trim() || defaults.staff_name || '';
-  let message;
+  const value = (key) => {
+    const raw = String(testForm[key] ?? '').trim() || String(defaults[key] ?? '');
+    return raw.replace(/[\x00-\x1F\x7F]+/g, ' ').trim().replaceAll('／', '/');
+  };
+  const prefix = '【テスト】';
   if (testForm.type === 'interview') {
-    message = '面接の方がご来社';
-  } else if (testForm.type === 'walk_in') {
-    message = 'ご来客（アポイントなし）' + (company ? `${company} 様` : '') + (staff ? ` → 部署：${staff}` : '');
-  } else {
-    message = 'ご来客（アポイントあり）' + (company ? `${company} 様` : '') + (staff ? ` → 担当：${staff}` : '');
+    return (prefix + '面接の方がご来社されました').slice(0, MESSAGE_MAX);
   }
-  return `【テスト】${message}`.slice(0, 60);
+  let head;
+  let items;
+  if (testForm.type === 'walk_in') {
+    head = 'ご来客（アポイントなし）';
+    const people = parseInt(value('number_of_people'), 10);
+    items = [
+      ['会社', value('company_name'), 1],
+      ['名前', value('visitor_name'), 2],
+      ['人数', people >= 1 ? `${people}名` : '', null],
+    ];
+  } else {
+    head = 'ご来客（アポイントあり）';
+    items = [
+      ['予定', value('title'), 1],
+      ['担当', value('staff_name'), 3],
+      ['場所', value('place'), 2],
+    ];
+  }
+  items = items.filter((item) => item[1] !== '');
+  const compose = () => prefix + head + items.map(([label, text]) => `${label}：${text}`).join('／');
+  const order = items.map((item, i) => i).filter((i) => items[i][2] !== null).sort((a, b) => items[a][2] - items[b][2]);
+  for (const i of order) {
+    const over = compose().length - MESSAGE_MAX;
+    if (over <= 0) break;
+    const text = chars(items[i][1]);
+    if (text.length <= MIN_FIELD_LENGTH) continue;
+    let keep = Math.max(MIN_FIELD_LENGTH, text.length - over - 1);
+    items[i][1] = text.slice(0, keep).join('') + '…';
+    while (compose().length > MESSAGE_MAX && keep > MIN_FIELD_LENGTH) {
+      keep -= 1;
+      items[i][1] = text.slice(0, keep).join('') + '…';
+    }
+  }
+  let message = chars(compose()).slice(0, MESSAGE_MAX);
+  while (message.join('').length > MESSAGE_MAX) message.pop();
+  return message.join('');
 });
 
 const sendTest = () => {

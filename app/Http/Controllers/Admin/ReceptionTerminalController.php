@@ -19,11 +19,21 @@ use Inertia\Response;
  */
 class ReceptionTerminalController extends Controller
 {
-    /** テスト送信の既定値（種別ごとの会社名・担当者/部署。面接は表示しない） */
+    /**
+     * テスト送信の既定値（種別ごとの表示項目。空欄で送るとこの値を使う。面接は項目なし）
+     *   アポあり：予定名・担当者・場所／アポなし：会社名・来訪者名・人数
+     */
     public const TEST_DEFAULTS = [
-        'appointment' => ['company_name' => 'テスト商事株式会社', 'staff_name' => '受付テスト'],
-        'walk_in' => ['company_name' => 'テスト商事株式会社', 'staff_name' => '総務部'],
-        'interview' => ['company_name' => null, 'staff_name' => null],
+        'appointment' => ['title' => '新製品のお打合せ', 'staff_name' => '受付テスト', 'place' => '第1会議室'],
+        'walk_in' => ['company_name' => 'テスト商事株式会社', 'visitor_name' => 'テスト 太郎', 'number_of_people' => 2],
+        'interview' => [],
+    ];
+
+    /** 種別ごとに使う入力欄（フォームの名前 => buildMessage の項目名） */
+    private const TEST_FIELDS = [
+        'appointment' => ['title' => 'title', 'staff_name' => 'staff', 'place' => 'place'],
+        'walk_in' => ['company_name' => 'company', 'visitor_name' => 'visitor', 'number_of_people' => 'people'],
+        'interview' => [],
     ];
 
     /**
@@ -138,28 +148,40 @@ class ReceptionTerminalController extends Controller
 
     /**
      * テスト送信：来客イベントを1件記録し、中継役がチャイムとディスプレイ表示を行う（Teams には送らない）。
-     * 会社名・担当者（部署）が空なら種別ごとの既定値を使う
+     * 種別ごとの表示項目（アポあり：予定名・担当者・場所／アポなし：会社名・来訪者名・人数）が空なら既定値を使う
      */
     public function sendTestEvent(Request $request, LanRelayEventRecorder $recorder)
     {
         $validated = $request->validate([
             'type' => ['required', Rule::in(array_keys(self::TEST_DEFAULTS))],
             'terminal' => 'nullable|integer|min:1|max:99',
-            'company_name' => 'nullable|string|max:100',
+            'title' => 'nullable|string|max:100',
             'staff_name' => 'nullable|string|max:100',
+            'place' => 'nullable|string|max:100',
+            'company_name' => 'nullable|string|max:100',
+            'visitor_name' => 'nullable|string|max:100',
+            'number_of_people' => 'nullable|integer|min:1|max:99',
         ], [], [
             'type' => '種別',
             'terminal' => '端末番号',
+            'title' => '予定名',
+            'staff_name' => '担当者',
+            'place' => '場所',
             'company_name' => '会社名',
-            'staff_name' => '担当者・部署',
+            'visitor_name' => '来訪者名',
+            'number_of_people' => '人数',
         ]);
 
-        $defaults = self::TEST_DEFAULTS[$validated['type']];
+        $type = $validated['type'];
+        $fields = [];
+        foreach (self::TEST_FIELDS[$type] as $input => $field) {
+            $fields[$field] = filled($validated[$input] ?? null) ? $validated[$input] : self::TEST_DEFAULTS[$type][$input];
+        }
+
         $event = $recorder->recordTest(
-            $validated['type'],
+            $type,
             isset($validated['terminal']) ? (int) $validated['terminal'] : null,
-            filled($validated['company_name'] ?? null) ? $validated['company_name'] : $defaults['company_name'],
-            filled($validated['staff_name'] ?? null) ? $validated['staff_name'] : $defaults['staff_name'],
+            $fields,
         );
 
         $message = $event->suppressed
