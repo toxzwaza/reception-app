@@ -3,6 +3,7 @@
 namespace Tests\Feature\LanRelay;
 
 use App\Models\Appointment;
+use App\Models\Facility;
 use App\Models\Group;
 use App\Models\LanRelayEvent;
 use App\Models\ReceptionTerminal;
@@ -48,6 +49,7 @@ class ReceptionEventRecordingTest extends LanRelayTestCase
             'company_name' => '株式会社テスト',
             'visitor_name' => '来客 花子',
             'staff_member_id' => $this->staff->id,
+            'purpose' => '新製品のご説明',
             'is_checked_in' => false,
         ]);
     }
@@ -68,7 +70,9 @@ class ReceptionEventRecordingTest extends LanRelayTestCase
         $this->assertSame('appointment', $event->type);
         $this->assertSame(1, $event->terminal);
         $this->assertSame('nvr3', $event->camera);
-        $this->assertSame('ご来客（アポイントあり）株式会社テスト 様 → 担当：山田太郎', $event->message);
+        $this->assertSame('ご来客（アポイントあり）予定：新製品のご説明／担当：山田太郎', $event->message);
+        $this->assertSame('株式会社テスト', $event->company_name);
+        $this->assertSame('山田太郎', $event->staff_name);
         $this->assertFalse($event->suppressed);
         $this->assertNull($event->suppress_reason);
     }
@@ -90,10 +94,14 @@ class ReceptionEventRecordingTest extends LanRelayTestCase
 
     public function test_today_schedule_arrival_records_one_event(): void
     {
+        $facility = Facility::create(['name' => '第1会議室']);
+        User::forceCreate(['name' => '鈴木一郎', 'email' => 'Suzuki@Example.test']);
         $schedule = ScheduleEvent::create([
-            'title' => '打合せ',
-            'organizer_name' => '鈴木一郎',
-            'organizer_email' => 'suzuki@example.test',
+            'facility_id' => $facility->id,
+            'title' => '定例打合せ（第1会議室）',
+            'organizer_name' => '第1会議室',
+            'organizer_email' => 'room1@example.test',
+            'attendee_emails' => ['suzuki@example.test', 'guest@other.test'],
             'date' => now()->toDateString(),
         ]);
 
@@ -103,29 +111,84 @@ class ReceptionEventRecordingTest extends LanRelayTestCase
         $this->assertSame(1, LanRelayEvent::count());
         $event = LanRelayEvent::first();
         $this->assertSame('appointment', $event->type);
-        $this->assertSame('ご来客（アポイントあり） → 担当：鈴木一郎', $event->message);
+        // 件名から主催者名の括弧を外し、担当は社員の参加者（主催者＝会議室名は使わない）
+        $this->assertSame('ご来客（アポイントあり）予定：定例打合せ／担当：鈴木一郎／場所：第1会議室', $event->message);
+    }
+
+    public function test_today_schedule_arrival_without_internal_attendee_leaves_staff_empty(): void
+    {
+        $schedule = ScheduleEvent::create([
+            'title' => '打合せ（会議室A）',
+            'organizer_name' => '会議室A',
+            'organizer_email' => 'room-a@example.test',
+            'date' => now()->toDateString(),
+        ]);
+
+        $this->post(route('appointment.today.notify', $schedule->id), ['terminal' => 1]);
+
+        $this->assertSame('ご来客（アポイントあり）予定：打合せ', LanRelayEvent::first()->message);
+        $this->assertNull(LanRelayEvent::first()->staff_name);
+    }
+
+    public function test_today_schedule_arrival_lists_organizer_first_and_counts_others(): void
+    {
+        User::forceCreate(['name' => '鈴木一郎', 'email' => 'suzuki@example.test']);
+        $schedule = ScheduleEvent::create([
+            'title' => '商談（鈴木一郎）',
+            'organizer_name' => '鈴木一郎',
+            'organizer_email' => 'suzuki@example.test',
+            'attendee_emails' => ['yamada@example.test', 'suzuki@example.test'],
+            'date' => now()->toDateString(),
+        ]);
+
+        $this->post(route('appointment.today.notify', $schedule->id), ['terminal' => 1]);
+
+        $this->assertSame('ご来客（アポイントあり）予定：商談／担当：鈴木一郎 ほか1名', LanRelayEvent::first()->message);
     }
 
     public function test_today_schedule_arrival_uses_linked_appointment(): void
     {
         $appointment = $this->makeAppointment();
+        $facility = Facility::create(['name' => '応接室']);
         $schedule = ScheduleEvent::create([
             'appointment_id' => $appointment->id,
-            'title' => '打合せ',
+            'facility_id' => $facility->id,
+            'title' => '打合せ（鈴木一郎）',
             'organizer_name' => '鈴木一郎',
         ]);
 
         $this->post(route('appointment.today.notify', $schedule->id), ['terminal' => 1]);
 
-        $this->assertSame('ご来客（アポイントあり）株式会社テスト 様 → 担当：山田太郎', LanRelayEvent::first()->message);
+        $this->assertSame('ご来客（アポイントあり）予定：打合せ／担当：山田太郎／場所：応接室', LanRelayEvent::first()->message);
     }
 
-    public function test_walk_in_records_one_event_without_visitor_name(): void
+    public function test_qr_check_in_uses_place_of_linked_schedule(): void
+    {
+        $appointment = $this->makeAppointment(['purpose' => null]);
+        $facility = Facility::create(['name' => '第2会議室']);
+        ScheduleEvent::create([
+            'appointment_id' => $appointment->id,
+            'facility_id' => $facility->id,
+            'title' => 'お打合せ（山田太郎）',
+            'organizer_name' => '山田太郎',
+            'date' => now()->toDateString(),
+        ]);
+
+        $this->post(route('appointment.check-in-qr'), [
+            'qr_data' => json_encode(['visitor_id' => $appointment->id]),
+            'terminal' => 1,
+        ]);
+
+        // 用件が空なら、ひも付く予定の件名を予定名にする
+        $this->assertSame('ご来客（アポイントあり）予定：お打合せ／担当：山田太郎／場所：第2会議室', LanRelayEvent::first()->message);
+    }
+
+    public function test_walk_in_records_company_visitor_name_and_people(): void
     {
         $this->post(route('other-visitor.store'), [
             'company_name' => '有限会社アポなし',
             'visitor_name' => '個人 名前',
-            'number_of_people' => 2,
+            'number_of_people' => 3,
             'purpose' => '営業',
             'group_id' => $this->group->id,
             'terminal' => 1,
@@ -134,12 +197,9 @@ class ReceptionEventRecordingTest extends LanRelayTestCase
         $this->assertSame(1, LanRelayEvent::count());
         $event = LanRelayEvent::first();
         $this->assertSame('walk_in', $event->type);
-        $this->assertSame('ご来客（アポイントなし）有限会社アポなし 様 → 部署：営業部', $event->message);
+        $this->assertSame('ご来客（アポイントなし）会社：有限会社アポなし／名前：個人 名前／人数：3名', $event->message);
         $this->assertSame('有限会社アポなし', $event->company_name);
         $this->assertSame('営業部', $event->staff_name);
-
-        // 訪問者の個人名はどの列にも残さない
-        $this->assertStringNotContainsString('個人 名前', json_encode($event->getAttributes(), JSON_UNESCAPED_UNICODE));
     }
 
     public function test_interview_records_one_event_without_company_or_name(): void
@@ -149,7 +209,7 @@ class ReceptionEventRecordingTest extends LanRelayTestCase
         $this->assertSame(1, LanRelayEvent::count());
         $event = LanRelayEvent::first();
         $this->assertSame('interview', $event->type);
-        $this->assertSame('面接の方がご来社', $event->message);
+        $this->assertSame('面接の方がご来社されました', $event->message);
         $this->assertNull($event->company_name);
         $this->assertNull($event->staff_name);
         $this->assertFalse($event->suppressed);
@@ -193,7 +253,7 @@ class ReceptionEventRecordingTest extends LanRelayTestCase
 
         $event = LanRelayEvent::first();
         $this->assertNull($event->terminal);
-        $this->assertSame('nvr1', $event->camera);
+        $this->assertSame('nvr3', $event->camera);
         $this->assertFalse($event->suppressed);
     }
 
@@ -204,9 +264,9 @@ class ReceptionEventRecordingTest extends LanRelayTestCase
 
         [$unregistered, $invalid] = LanRelayEvent::orderBy('id')->get()->all();
         $this->assertSame(9, $unregistered->terminal);
-        $this->assertSame('nvr1', $unregistered->camera);
+        $this->assertSame('nvr3', $unregistered->camera);
         $this->assertNull($invalid->terminal);
-        $this->assertSame('nvr1', $invalid->camera);
+        $this->assertSame('nvr3', $invalid->camera);
     }
 
     public function test_default_camera_setting_overrides_config_when_allowed(): void
@@ -217,7 +277,7 @@ class ReceptionEventRecordingTest extends LanRelayTestCase
 
         // 許可リスト外の値は無視して config の既定へ
         Setting::put(LanRelayEventRecorder::DEFAULT_CAMERA_SETTING, 'evil');
-        $this->assertSame('nvr1', LanRelayEventRecorder::defaultCamera());
+        $this->assertSame('nvr3', LanRelayEventRecorder::defaultCamera());
     }
 
     public function test_terminal_header_is_accepted(): void
@@ -307,20 +367,69 @@ class ReceptionEventRecordingTest extends LanRelayTestCase
 
     // ── 表示文字 ───────────────────────────────────────
 
+    public function test_build_message_formats_for_each_type(): void
+    {
+        $this->assertSame(
+            'ご来客（アポイントあり）予定：定例会議／担当：山田太郎／場所：第1会議室',
+            LanRelayEventRecorder::buildMessage('appointment', ['title' => '定例会議', 'staff' => '山田太郎', 'place' => '第1会議室'])
+        );
+        $this->assertSame(
+            'ご来客（アポイントなし）会社：株式会社サンプル／名前：佐藤花子／人数：3名',
+            LanRelayEventRecorder::buildMessage('walk_in', ['company' => '株式会社サンプル', 'visitor' => '佐藤花子', 'people' => 3])
+        );
+        $this->assertSame('面接の方がご来社されました', LanRelayEventRecorder::buildMessage('interview', ['company' => '出さない']));
+
+        // 空の項目はラベルごと出さない
+        $this->assertSame('ご来客（アポイントあり）担当：山田太郎', LanRelayEventRecorder::buildMessage('appointment', ['title' => ' ', 'staff' => '山田太郎']));
+        $this->assertSame('ご来客（アポイントなし）', LanRelayEventRecorder::buildMessage('walk_in', ['people' => 0]));
+        $this->assertSame('ご来客（アポイントあり）', LanRelayEventRecorder::buildMessage('appointment', []));
+
+        // 値の中の区切り「／」は半角に、改行などの制御文字は空白に
+        $this->assertSame(
+            'ご来客（アポイントあり）予定：A/B 打合せ／担当：B',
+            LanRelayEventRecorder::buildMessage('appointment', ['title' => "A／B\n打合せ", 'staff' => 'B'])
+        );
+
+        // 【テスト】付き
+        $this->assertSame(
+            '【テスト】ご来客（アポイントなし）会社：テスト商事／人数：2名',
+            LanRelayEventRecorder::buildMessage('walk_in', ['company' => 'テスト商事', 'people' => '2'], '【テスト】')
+        );
+    }
+
+    public function test_long_title_is_shortened_first_to_fit_sixty_characters(): void
+    {
+        $title = str_repeat('予', 50);
+        $message = LanRelayEventRecorder::buildMessage('appointment', ['title' => $title, 'staff' => '山田太郎', 'place' => '第1会議室']);
+        $this->assertSame(60, mb_strlen($message));
+        $this->assertStringEndsWith('…／担当：山田太郎／場所：第1会議室', $message);
+        $this->assertStringStartsWith('ご来客（アポイントあり）予定：予予予予予予', $message);
+
+        // 予定名を6文字まで縮めても足りなければ場所 → 担当の順に縮める
+        $message = LanRelayEventRecorder::buildMessage('appointment', [
+            'title' => $title, 'staff' => str_repeat('担', 20), 'place' => str_repeat('場', 20),
+        ]);
+        $this->assertSame(
+            'ご来客（アポイントあり）予定：予予予予予予…／担当：' . str_repeat('担', 20) . '／場所：' . str_repeat('場', 9) . '…',
+            $message
+        );
+        $this->assertSame(60, mb_strlen($message));
+
+        // アポなし：会社 → 名前の順に縮め、人数は残す
+        $message = LanRelayEventRecorder::buildMessage('walk_in', [
+            'company' => str_repeat('株', 40), 'visitor' => '佐藤花子', 'people' => 12,
+        ], '【テスト】');
+        $this->assertSame(60, mb_strlen($message));
+        $this->assertStringEndsWith('…／名前：佐藤花子／人数：12名', $message);
+    }
+
     public function test_message_is_truncated_to_sixty_characters(): void
     {
-        $longCompany = str_repeat('株', 80);
-        $message = LanRelayEventRecorder::buildMessage('appointment', $longCompany, '担当');
+        $message = LanRelayEventRecorder::buildMessage('appointment', ['title' => str_repeat('株', 80), 'staff' => '担当']);
         $this->assertSame(60, mb_strlen($message));
 
         // 絵文字（UTF-16で2単位）を含んでも JS の length で60以内
-        $emoji = LanRelayEventRecorder::buildMessage('walk_in', str_repeat('😀', 40), null);
+        $emoji = LanRelayEventRecorder::buildMessage('walk_in', ['company' => str_repeat('😀', 40), 'visitor' => str_repeat('😀', 30)]);
         $this->assertLessThanOrEqual(60, strlen(mb_convert_encoding($emoji, 'UTF-16LE', 'UTF-8')) / 2);
-
-        // 改行などの制御文字は空白に
-        $this->assertSame(
-            'ご来客（アポイントあり）A 社 様 → 担当：B',
-            LanRelayEventRecorder::buildMessage('appointment', "A\n社", 'B')
-        );
     }
 }

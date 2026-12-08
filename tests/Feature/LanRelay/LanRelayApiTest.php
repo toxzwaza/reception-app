@@ -24,7 +24,7 @@ class LanRelayApiTest extends LanRelayTestCase
             'type' => 'interview',
             'terminal' => 1,
             'camera' => 'nvr3',
-            'message' => '面接の方がご来社',
+            'message' => '面接の方がご来社されました',
             'occurred_at' => now(),
             'suppressed' => false,
         ]);
@@ -138,7 +138,7 @@ class LanRelayApiTest extends LanRelayTestCase
             'type' => 'walk_in',
             'terminal' => 2,
             'camera' => 'cam1',
-            'message' => 'ご来客（アポイントなし）A社 様 → 部署：営業部',
+            'message' => 'ご来客（アポイントなし）会社：A社／名前：佐藤／人数：2名',
             'suppressed' => true,
             'suppress_reason' => 'terminal_disabled',
         ]);
@@ -151,7 +151,7 @@ class LanRelayApiTest extends LanRelayTestCase
             'type' => 'walk_in',
             'terminal' => 2,
             'camera' => 'cam1',
-            'message' => 'ご来客（アポイントなし）A社 様 → 部署：営業部',
+            'message' => 'ご来客（アポイントなし）会社：A社／名前：佐藤／人数：2名',
             'occurred_at' => Carbon::parse('2026-10-30 10:00:00.250')->toIso8601String(),
             'age_sec' => 12.4,
             'suppressed' => true,
