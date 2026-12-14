@@ -118,6 +118,12 @@ const cameraError = ref('');
 const showCamera = ref(true);
 let stream = null;
 
+// 内カメラ（前面）らしいカメラを探す（iPad の表示名は「前面カメラ」/「Front Camera」）
+const findFrontCamera = (videoDevices) => videoDevices.find(camera => {
+  const label = (camera.label || '').toLowerCase();
+  return ['front', 'user', 'facetime', '前面', 'フロント', '内'].some(word => label.includes(word));
+});
+
 // 利用可能なカメラを取得
 const getCameras = async () => {
   try {
@@ -133,14 +139,14 @@ const getCameras = async () => {
       throw new Error('カメラが見つかりません');
     }
 
-    // 背面カメラを優先して選択
-    const backCamera = videoDevices.find(camera => 
-      camera.label.toLowerCase().includes('back') || 
-      camera.label.toLowerCase().includes('rear') ||
-      camera.label.toLowerCase().includes('環境') ||
-      camera.label.toLowerCase().includes('背面')
-    );
-    currentCamera.value = backCamera?.deviceId || videoDevices[0].deviceId;
+    // 選択中のカメラが一覧に無ければ内カメラ（前面）を選ぶ。
+    // iPad の Safari は権限の許可前だとラベルが空なので、そのときは startCamera の facingMode: 'user' に任せる
+    if (!videoDevices.some(camera => camera.deviceId && camera.deviceId === currentCamera.value)) {
+      const frontCamera = findFrontCamera(videoDevices);
+      if (frontCamera?.deviceId) {
+        currentCamera.value = frontCamera.deviceId;
+      }
+    }
 
     return true;
   } catch (error) {
@@ -157,15 +163,14 @@ const startCamera = async () => {
       throw new Error('お使いのブラウザはカメラをサポートしていません');
     }
 
-    // カメラの権限を確認
-    const permission = await navigator.permissions.query({ name: 'camera' });
-    if (permission.state === 'denied') {
-      throw new Error('カメラの使用が拒否されています。ブラウザの設定でカメラへのアクセスを許可してください。');
-    }
-
-    const camerasAvailable = await getCameras();
-    if (!camerasAvailable) {
-      return;
+    // カメラの権限を確認（permissions API が camera に対応していないブラウザでは確認を飛ばす）
+    try {
+      const permission = await navigator.permissions?.query({ name: 'camera' });
+      if (permission?.state === 'denied') {
+        throw new Error('カメラの使用が拒否されています。ブラウザの設定でカメラへのアクセスを許可してください。');
+      }
+    } catch (error) {
+      if (error.message.startsWith('カメラの使用が拒否')) throw error;
     }
 
     // 既存のストリームを停止
@@ -176,8 +181,10 @@ const startCamera = async () => {
     // カメラの設定
     const constraints = {
       video: {
+        // 受付の iPad は来訪者の方を向いた内カメラ（前面）で撮る。
+        // カメラを選び直したときだけ deviceId で指定する
         deviceId: currentCamera.value ? { exact: currentCamera.value } : undefined,
-        facingMode: !currentCamera.value ? 'environment' : undefined,
+        facingMode: !currentCamera.value ? 'user' : undefined,
         width: { ideal: 1920 },
         height: { ideal: 1080 },
         frameRate: { ideal: 30 }
@@ -187,6 +194,13 @@ const startCamera = async () => {
 
     // カメラストリームの取得
     stream = await navigator.mediaDevices.getUserMedia(constraints);
+
+    // 実際に使っているカメラを選択欄に反映し、許可後のラベル付きでカメラ一覧を取り直す
+    const usedDeviceId = stream.getVideoTracks()[0]?.getSettings?.().deviceId;
+    if (usedDeviceId) {
+      currentCamera.value = usedDeviceId;
+    }
+    await getCameras();
 
     // ビデオ要素にストリームを設定
     if (video.value) {
@@ -222,7 +236,7 @@ const startCamera = async () => {
 // カメラの切り替え
 const switchCamera = async () => {
   try {
-    stopCamera();
+    // stopCamera() は映像の枠ごと隠してしまうので呼ばない（古い映像は startCamera の中で止める）
     await startCamera();
   } catch (error) {
     console.error('カメラ切り替えエラー:', error);

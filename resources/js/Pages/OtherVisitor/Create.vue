@@ -253,7 +253,7 @@ const selectMethod = (method) => {
 const startCamera = async () => {
   try {
     stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'environment' }
+      video: { facingMode: 'user' } // 受付の iPad は内カメラ（前面）で撮る
     });
     
     setTimeout(() => {

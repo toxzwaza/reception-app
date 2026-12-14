@@ -202,6 +202,7 @@ const getCameras = async () => {
       camera.label.toLowerCase().includes('front') || 
       camera.label.toLowerCase().includes('user') ||
       camera.label.toLowerCase().includes('内') ||
+      camera.label.toLowerCase().includes('前面') ||
       camera.label.toLowerCase().includes('フロント')
     );
     currentCamera.value = frontCamera?.deviceId || videoDevices[0].deviceId;
