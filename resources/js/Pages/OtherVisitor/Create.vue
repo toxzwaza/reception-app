@@ -220,6 +220,8 @@ const form = ref({
   business_card_image: null,
 });
 
+const CARD_MAX_EDGE = 1600;
+
 const processing = ref(false);
 const currentStep = ref('select-method'); // select-method, camera, company-name, visitor-name, number-of-people, purpose
 const videoElement = ref(null);
@@ -281,11 +283,13 @@ const captureBusinessCard = () => {
   const video = videoElement.value;
   if (!video) return;
 
+  // サーバーのアップロード上限（2MB）を超えないよう、長辺 1600px までに縮めて送る
+  const scale = Math.min(1, CARD_MAX_EDGE / Math.max(video.videoWidth, video.videoHeight));
   const canvas = document.createElement('canvas');
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
+  canvas.width = Math.round(video.videoWidth * scale);
+  canvas.height = Math.round(video.videoHeight * scale);
   const context = canvas.getContext('2d');
-  context.drawImage(video, 0, 0);
+  context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
   canvas.toBlob((blob) => {
     form.value.business_card_image = new File([blob], 'business_card.jpg', { type: 'image/jpeg' });
@@ -300,7 +304,7 @@ const captureBusinessCard = () => {
     
     // キーボード入力の最初のステップへ
     currentStep.value = 'company-name';
-  }, 'image/jpeg', 0.9);
+  }, 'image/jpeg', 0.85);
 };
 
 // 入力方法選択画面に戻る

@@ -14,6 +14,7 @@
               <p><span class="font-medium">氏名:</span> {{ visitorData.visitor_name }}</p>
               <p><span class="font-medium">人数:</span> {{ visitorData.number_of_people }}名</p>
               <p><span class="font-medium">要件:</span> {{ visitorData.purpose }}</p>
+              <p v-if="hasBusinessCard"><span class="font-medium">名刺:</span> 撮影済み</p>
             </div>
           </div>
 
@@ -73,6 +74,10 @@ const props = defineProps({
   visitorData: {
     type: Object,
     required: true
+  },
+  hasBusinessCard: {
+    type: Boolean,
+    default: false
   },
   departments: {
     type: Array,
