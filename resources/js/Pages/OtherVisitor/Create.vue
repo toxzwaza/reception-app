@@ -4,6 +4,7 @@
     subtitle="訪問者情報をご入力ください"
     :steps="['訪問者情報入力', '部署選択', '完了']"
     :current-step="0"
+    :compact="showKeyboard"
   >
     <!-- 入力方法選択画面 -->
     <div v-if="currentStep === 'select-method'" class="p-12">
@@ -76,28 +77,28 @@
     </div>
 
     <!-- キーボード入力画面（質問形式） -->
-    <div v-else-if="currentStep === 'company-name'" class="p-8" style="padding-bottom: 450px;">
+    <div v-else-if="currentStep === 'company-name'" class="entry-step px-8" style="padding-bottom: 450px;">
       <div class="w-full max-w-2xl mx-auto">
-        <h2 class="text-4xl font-bold text-gray-900 mb-8 text-center">会社名を入力してください</h2>
+        <h2 class="entry-title font-bold text-gray-900 text-center">会社名を入力してください</h2>
         <input
           v-model="form.company_name"
           type="text"
           readonly
           @click="focusInput"
-          class="w-full text-2xl px-6 py-4 rounded-lg border-2 border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-center bg-white cursor-text"
+          class="entry-field w-full text-2xl px-6 rounded-lg border-2 border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-center bg-white cursor-text"
           placeholder="株式会社〇〇"
         />
-        <div class="flex gap-4 mt-8">
+        <div class="entry-actions flex gap-4">
           <button
             @click="backToMethodSelect"
-            class="flex-1 py-4 bg-gray-100 text-gray-700 rounded-lg font-semibold hover:bg-gray-200 text-lg"
+            class="flex-1 bg-gray-100 text-gray-700 rounded-lg font-semibold hover:bg-gray-200 text-lg"
           >
             戻る
           </button>
           <button
             @click="nextStep"
             :disabled="!form.company_name"
-            class="flex-1 py-4 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-lg"
+            class="flex-1 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-lg"
           >
             次へ
           </button>
@@ -105,28 +106,28 @@
       </div>
     </div>
 
-    <div v-else-if="currentStep === 'visitor-name'" class="p-8" style="padding-bottom: 450px;">
+    <div v-else-if="currentStep === 'visitor-name'" class="entry-step px-8" style="padding-bottom: 450px;">
       <div class="w-full max-w-2xl mx-auto">
-        <h2 class="text-4xl font-bold text-gray-900 mb-8 text-center">お名前を入力してください</h2>
+        <h2 class="entry-title font-bold text-gray-900 text-center">お名前を入力してください</h2>
         <input
           v-model="form.visitor_name"
           type="text"
           readonly
           @click="focusInput"
-          class="w-full text-2xl px-6 py-4 rounded-lg border-2 border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-center bg-white cursor-text"
+          class="entry-field w-full text-2xl px-6 rounded-lg border-2 border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-center bg-white cursor-text"
           placeholder="山田 太郎"
         />
-        <div class="flex gap-4 mt-8">
+        <div class="entry-actions flex gap-4">
           <button
             @click="previousStep"
-            class="flex-1 py-4 bg-gray-100 text-gray-700 rounded-lg font-semibold hover:bg-gray-200 text-lg"
+            class="flex-1 bg-gray-100 text-gray-700 rounded-lg font-semibold hover:bg-gray-200 text-lg"
           >
             戻る
           </button>
           <button
             @click="nextStep"
             :disabled="!form.visitor_name"
-            class="flex-1 py-4 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-lg"
+            class="flex-1 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-lg"
           >
             次へ
           </button>
@@ -134,28 +135,28 @@
       </div>
     </div>
 
-    <div v-else-if="currentStep === 'number-of-people'" class="p-8" style="padding-bottom: 300px;">
+    <div v-else-if="currentStep === 'number-of-people'" class="entry-step px-8" style="padding-bottom: 300px;">
       <div class="w-full max-w-2xl mx-auto">
-        <h2 class="text-4xl font-bold text-gray-900 mb-8 text-center">訪問人数を入力してください</h2>
+        <h2 class="entry-title font-bold text-gray-900 text-center">訪問人数を入力してください</h2>
         <input
           v-model="form.number_of_people"
           type="text"
           readonly
           @click="focusInput"
-          class="w-full text-2xl px-6 py-4 rounded-lg border-2 border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-center bg-white cursor-text"
+          class="entry-field w-full text-2xl px-6 rounded-lg border-2 border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-center bg-white cursor-text"
           placeholder="1"
         />
-        <div class="flex gap-4 mt-8">
+        <div class="entry-actions flex gap-4">
           <button
             @click="previousStep"
-            class="flex-1 py-4 bg-gray-100 text-gray-700 rounded-lg font-semibold hover:bg-gray-200 text-lg"
+            class="flex-1 bg-gray-100 text-gray-700 rounded-lg font-semibold hover:bg-gray-200 text-lg"
           >
             戻る
           </button>
           <button
             @click="nextStep"
             :disabled="!form.number_of_people || parseInt(form.number_of_people) < 1"
-            class="flex-1 py-4 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-lg"
+            class="flex-1 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-lg"
           >
             次へ
           </button>
@@ -163,28 +164,27 @@
       </div>
     </div>
 
-    <div v-else-if="currentStep === 'purpose'" class="p-8" style="padding-bottom: 450px;">
+    <div v-else-if="currentStep === 'purpose'" class="entry-step px-8" style="padding-bottom: 450px;">
       <div class="w-full max-w-2xl mx-auto">
-        <h2 class="text-4xl font-bold text-gray-900 mb-8 text-center">訪問の目的を入力してください</h2>
+        <h2 class="entry-title font-bold text-gray-900 text-center">訪問の目的を入力してください</h2>
         <textarea
           v-model="form.purpose"
           readonly
           @click="focusInput"
-          rows="6"
-          class="w-full text-xl px-6 py-4 rounded-lg border-2 border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white cursor-text"
+          class="entry-textarea w-full text-xl px-6 py-3 rounded-lg border-2 border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white cursor-text"
           placeholder="例：新規サービスのご提案"
         ></textarea>
-        <div class="flex gap-4 mt-8">
+        <div class="entry-actions flex gap-4">
           <button
             @click="previousStep"
-            class="flex-1 py-4 bg-gray-100 text-gray-700 rounded-lg font-semibold hover:bg-gray-200 text-lg"
+            class="flex-1 bg-gray-100 text-gray-700 rounded-lg font-semibold hover:bg-gray-200 text-lg"
           >
             戻る
           </button>
           <button
             @click="submitForm"
             :disabled="!form.purpose || processing"
-            class="flex-1 py-4 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-lg"
+            class="flex-1 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-lg"
           >
             {{ processing ? '処理中...' : '次へ' }}
           </button>
@@ -481,4 +481,27 @@ watch(currentStep, (newStep, oldStep) => {
 });
 </script>
 
-
+<style scoped>
+/* 入力欄と「戻る」「次へ」がキーボードの上に収まるよう、画面の高さに合わせて詰める */
+.entry-step {
+  padding-top: clamp(0px, calc(10vh - 80px), 32px);
+}
+.entry-title {
+  font-size: clamp(1.5rem, 3.5vh, 2.25rem);
+  line-height: 1.2;
+  margin-bottom: clamp(8px, 2vh, 24px);
+}
+.entry-field {
+  height: clamp(52px, 6.5vh, 68px);
+}
+.entry-textarea {
+  display: block;
+  height: clamp(76px, 12vh, 132px);
+}
+.entry-actions {
+  margin-top: clamp(8px, 1.8vh, 24px);
+}
+.entry-actions > button {
+  height: clamp(48px, 5.8vh, 60px);
+}
+</style>

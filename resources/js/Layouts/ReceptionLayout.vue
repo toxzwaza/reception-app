@@ -44,13 +44,13 @@
 
     <!-- メインコンテンツ -->
     <main class="relative z-10 flex-1">
-      <div class="page-enter mx-auto max-w-7xl px-6 py-5">
+      <div class="page-enter mx-auto max-w-7xl px-6" :class="compact ? 'py-2' : 'py-5'">
         <!-- ページタイトル（サブ画面用） -->
-        <div v-if="title" class="mb-6">
+        <div v-if="title" :class="compact ? 'mb-2' : 'mb-6'">
           <div class="flex items-center justify-between">
             <div>
-              <h1 class="text-3xl font-bold bg-gradient-to-r from-blue-600 to-sky-500 bg-clip-text text-transparent">{{ title }}</h1>
-              <div v-if="subtitle" class="mt-1 text-base font-medium text-slate-500">
+              <h1 :class="compact ? 'text-2xl' : 'text-3xl'" class="font-bold bg-gradient-to-r from-blue-600 to-sky-500 bg-clip-text text-transparent">{{ title }}</h1>
+              <div v-if="subtitle && !compact" class="mt-1 text-base font-medium text-slate-500">
                 {{ subtitle }}
               </div>
             </div>
@@ -68,7 +68,7 @@
         </div>
 
         <!-- ステップインジケーター -->
-        <div v-if="steps && currentStep !== null" class="mb-6">
+        <div v-if="steps && currentStep !== null" :class="compact ? 'steps-compact mb-2' : 'mb-6'">
           <div class="flex items-center justify-center">
             <div class="flex w-full max-w-3xl items-center">
               <template v-for="(step, index) in steps" :key="index">
@@ -166,6 +166,8 @@ const props = defineProps({
   showBackButton: { type: Boolean, default: true },
   steps: { type: Array, default: () => [] },
   currentStep: { type: Number, default: null },
+  // 画面下にキーボードを出す画面用：見出しとステップ表示を詰める
+  compact: { type: Boolean, default: false },
   // 受付トップ用：スクリーンセーバー手動起動ボタンを表示するか
   showScreensaverButton: { type: Boolean, default: false },
 });
@@ -250,6 +252,13 @@ onUnmounted(() => {
 <style scoped>
 .reception-shell {
   min-height: 100vh;
+}
+
+/* 詰めた表示では、背の低い画面のときステップ表示を出さない */
+@media (max-height: 900px) {
+  .steps-compact {
+    display: none;
+  }
 }
 
 /* ページ遷移時のエントランス（各画面がふわっと表示される） */
