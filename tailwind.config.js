@@ -9,6 +9,10 @@ module.exports = {
         './resources/js/**/*.vue',
     ],
 
+    // resources/js/reception/features.js（.js）の色クラスは content で読まれないため、
+    // 受付トップ「アポイントなしの方」のボタン色だけ明示的に残す（reception-5）。
+    safelist: ['bg-sky-600', 'group-hover:bg-sky-700'],
+
     theme: {
         extend: {
             fontFamily: {
