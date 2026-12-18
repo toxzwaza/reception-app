@@ -152,6 +152,10 @@ Route::prefix('interview')->name('interview.')->group(function () {
 Route::prefix('other-visitor')->name('other-visitor.')->group(function () {
     Route::get('/create', [OtherVisitorController::class, 'create'])->name('create');
     Route::post('/select-department', [OtherVisitorController::class, 'selectDepartment'])->name('select-department');
+    // 名刺の AI OCR（Gemini）。乱用対策で回数を絞る
+    Route::post('/business-card/read', [OtherVisitorController::class, 'readBusinessCard'])
+        ->middleware('throttle:business-card-ocr')
+        ->name('business-card.read');
     Route::post('/store', [OtherVisitorController::class, 'store'])->name('store');
 });
 

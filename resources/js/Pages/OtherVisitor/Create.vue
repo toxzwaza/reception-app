@@ -76,6 +76,21 @@
       </div>
     </div>
 
+    <!-- 名刺の読み取り中（Gemini）。待てないときは手入力へ進める -->
+    <div v-else-if="currentStep === 'reading'" class="p-12">
+      <div class="max-w-2xl mx-auto flex flex-col items-center text-center py-16">
+        <div class="w-20 h-20 mb-8 rounded-full border-8 border-indigo-200 border-t-indigo-600 animate-spin" aria-hidden="true"></div>
+        <h2 class="text-3xl font-bold text-gray-900 mb-4">名刺を読み取っています</h2>
+        <p class="text-gray-600 text-lg mb-10">会社名・お名前を自動で入力します。少々お待ちください。</p>
+        <button
+          @click="skipReading"
+          class="px-10 py-4 bg-gray-100 text-gray-700 rounded-lg font-semibold hover:bg-gray-200 text-lg"
+        >
+          入力して進む
+        </button>
+      </div>
+    </div>
+
     <!-- キーボード入力画面（質問形式） -->
     <div v-else-if="currentStep === 'company-name'" class="entry-step px-8" style="padding-bottom: 450px;">
       <div class="w-full max-w-2xl mx-auto">
@@ -88,6 +103,7 @@
           class="entry-field w-full text-2xl px-6 rounded-lg border-2 border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-center bg-white cursor-text"
           placeholder="株式会社〇〇"
         />
+        <p v-if="ocrNotice" class="ocr-notice text-center" :class="ocrNotice.ok ? 'text-indigo-700' : 'text-gray-600'">{{ ocrNotice.text }}</p>
         <div class="entry-actions flex gap-4">
           <button
             @click="backToMethodSelect"
@@ -117,6 +133,7 @@
           class="entry-field w-full text-2xl px-6 rounded-lg border-2 border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-center bg-white cursor-text"
           placeholder="山田 太郎"
         />
+        <p v-if="ocrNotice" class="ocr-notice text-center" :class="ocrNotice.ok ? 'text-indigo-700' : 'text-gray-600'">{{ ocrNotice.text }}</p>
         <div class="entry-actions flex gap-4">
           <button
             @click="previousStep"
@@ -221,6 +238,14 @@ const form = ref({
 });
 
 const CARD_MAX_EDGE = 1600;
+// サーバー側の Gemini 呼び出しは 10 秒で打ち切る。画面はそれより少し長く待ってから手入力へ進む
+const OCR_CLIENT_TIMEOUT_MS = 13000;
+
+// 名刺の読み取り結果のお知らせ（{ ok, text }）。null なら出さない
+const ocrNotice = ref(null);
+// 撮り直し・スキップの後に古い読み取り結果が届いても使わないための番号
+let ocrRequestSeq = 0;
+let ocrAbort = null;
 
 const processing = ref(false);
 const currentStep = ref('select-method'); // select-method, camera, company-name, visitor-name, number-of-people, purpose
@@ -294,22 +319,75 @@ const captureBusinessCard = () => {
   canvas.toBlob((blob) => {
     form.value.business_card_image = new File([blob], 'business_card.jpg', { type: 'image/jpeg' });
     stopCamera();
-    
-    // TODO: OCR処理で名刺から情報を抽出
-    // 今は仮のデータを入力
-    form.value.company_name = '（名刺から自動入力）';
-    form.value.visitor_name = '（名刺から自動入力）';
-    
-    alert('名刺を撮影しました。情報が自動入力されました。\n\n※OCR機能は今後実装予定です。\n現在は手動で修正してください。');
-    
-    // キーボード入力の最初のステップへ
-    currentStep.value = 'company-name';
+    readBusinessCard(form.value.business_card_image);
   }, 'image/jpeg', 0.85);
+};
+
+// 名刺を読み取り（サーバー経由で Gemini）、会社名・お名前の欄に入れる。
+// 失敗・時間切れ・読めなかった項目は空のまま、手入力で続ける（画面は止めない）
+const readBusinessCard = async (file) => {
+  const seq = ++ocrRequestSeq;
+  ocrNotice.value = null;
+  currentStep.value = 'reading';
+
+  if (!file) {
+    finishReading(seq, null);
+    return;
+  }
+
+  ocrAbort = new AbortController();
+  const data = new FormData();
+  data.append('business_card_image', file);
+
+  let result = null;
+  try {
+    const response = await window.axios.post(route('other-visitor.business-card.read'), data, {
+      timeout: OCR_CLIENT_TIMEOUT_MS,
+      signal: ocrAbort.signal,
+    });
+    result = response.data;
+  } catch (error) {
+    result = null;
+  }
+  finishReading(seq, result);
+};
+
+const finishReading = (seq, result) => {
+  if (seq !== ocrRequestSeq || currentStep.value !== 'reading') return;
+  ocrAbort = null;
+
+  const fields = (result && result.fields) || {};
+  const company = typeof fields.company_name === 'string' ? fields.company_name.trim() : '';
+  const name = typeof fields.person_name === 'string' ? fields.person_name.trim() : '';
+
+  if (company) form.value.company_name = company;
+  if (name) form.value.visitor_name = name;
+
+  if (company || name) {
+    ocrNotice.value = { ok: true, text: '名刺から読み取りました。違っていたら直してください。' };
+  } else {
+    ocrNotice.value = { ok: false, text: '名刺を読み取れませんでした。お手数ですが入力してください。' };
+  }
+
+  currentStep.value = 'company-name';
+};
+
+// 読み取りを待たずに手入力へ進む
+const skipReading = () => {
+  ocrRequestSeq++;
+  if (ocrAbort) {
+    ocrAbort.abort();
+    ocrAbort = null;
+  }
+  ocrNotice.value = null;
+  currentStep.value = 'company-name';
 };
 
 // 入力方法選択画面に戻る
 const backToMethodSelect = () => {
   stopCamera();
+  skipReading();
+  ocrNotice.value = null;
   currentStep.value = 'select-method';
   // フォームをリセット
   form.value = {
@@ -497,6 +575,10 @@ watch(currentStep, (newStep, oldStep) => {
 .entry-textarea {
   display: block;
   height: clamp(76px, 12vh, 132px);
+}
+.ocr-notice {
+  font-size: clamp(0.875rem, 1.8vh, 1.125rem);
+  margin-top: clamp(4px, 1vh, 12px);
 }
 .entry-actions {
   margin-top: clamp(8px, 1.8vh, 24px);

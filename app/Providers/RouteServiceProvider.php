@@ -53,5 +53,13 @@ class RouteServiceProvider extends ServiceProvider
         RateLimiter::for('lan-relay', function (Request $request) {
             return Limit::perMinute((int) config('lan_relay.api_per_minute', 300))->by($request->ip());
         });
+
+        // 名刺の AI OCR（Gemini の呼び出しは有料）。受付端末ごと（IP）に1分あたり・1日あたりで絞る
+        RateLimiter::for('business-card-ocr', function (Request $request) {
+            return [
+                Limit::perMinute((int) config('services.gemini.ocr_per_minute', 10))->by('ocr-min:' . $request->ip()),
+                Limit::perDay((int) config('services.gemini.ocr_per_day', 300))->by('ocr-day:' . $request->ip()),
+            ];
+        });
     }
 }
