@@ -7,6 +7,8 @@ module.exports = {
         './storage/framework/views/*.php',
         './resources/views/**/*.blade.php',
         './resources/js/**/*.vue',
+        // 受付トップのカードの色クラスは resources/js/reception/features.js（.js）に書いている
+        './resources/js/**/*.js',
     ],
 
     theme: {
