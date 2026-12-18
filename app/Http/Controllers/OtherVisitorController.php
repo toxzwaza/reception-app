@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Visitor;
 use App\Models\StaffMember;
+use App\Services\BusinessCardOcrService;
 use App\Services\LanRelay\LanRelayEventRecorder;
 use App\Services\TeamsNotificationService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
@@ -27,6 +29,31 @@ class OtherVisitorController extends Controller
     {
         return Inertia::render('OtherVisitor/Create');
     }
+
+    // 名刺の読み取り（Gemini）。画面は結果を入力欄に入れるだけで、失敗しても手入力で続ける。
+    // 画像はここでは保存しない（受付の確定時に部署選択から送られた分だけを保存する）。
+    public function readBusinessCard(Request $request, BusinessCardOcrService $ocr): JsonResponse
+    {
+        $validator = validator($request->all(), [
+            // 画面は長辺 1600px・JPEG 0.85 に縮めて送る（数百KB）。それより大きいものは受けない
+            'business_card_image' => 'required|file|mimes:jpg,jpeg,png,webp|max:' . self::OCR_MAX_KB,
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'ok' => false,
+                'reason' => 'invalid_image',
+                'fields' => (object) [],
+            ], 422);
+        }
+
+        $file = $request->file('business_card_image');
+        $mime = $file->getMimeType() ?: 'image/jpeg';
+
+        return response()->json($ocr->read((string) file_get_contents($file->getRealPath()), $mime));
+    }
+
+    private const OCR_MAX_KB = 3072;
 
     // 名刺画像を部署選択から保存までの間だけ預けるセッションのキーと置き場所
     private const CARD_SESSION_KEY = 'other_visitor.business_card_path';

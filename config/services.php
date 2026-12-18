@@ -43,6 +43,17 @@ return [
         'color' => env('AKITALK_BRIDGE_COLOR', 'good'),
     ],
 
+    // 名刺の AI OCR（Gemini API）。鍵はサーバーの環境変数だけで持ち、画面には渡さない。
+    // 鍵が空なら OCR は使わず、受付は手入力で進む。
+    'gemini' => [
+        'api_key' => env('GEMINI_API_KEY'),
+        'ocr_model' => env('GEMINI_OCR_MODEL', 'gemini-3.5-flash-lite'),
+        'endpoint' => env('GEMINI_ENDPOINT', 'https://generativelanguage.googleapis.com/v1beta'),
+        'ocr_timeout' => (int) env('GEMINI_OCR_TIMEOUT', 10), // 秒
+        'ocr_per_minute' => (int) env('GEMINI_OCR_PER_MINUTE', 10),
+        'ocr_per_day' => (int) env('GEMINI_OCR_PER_DAY', 300),
+    ],
+
     'teams' => [
         'webhook_url' => env('TEAMS_WEBHOOK_URL'),
         'default_webhook_url' => env('TEAMS_DEFAULT_WEBHOOK_URL'),
